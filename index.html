@@ -678,7 +678,7 @@ input[type=date].input::-webkit-date-and-time-value{text-align:left;}
   function renderAdmin(d){
     if (!$('when').value){ $('when').value = d.todayLabel || todayISO(); }
     $('when').max = d.todayLabel || todayISO();
-    acRoster = d.roster || [];
+    acRoster = (d.openCheckin ? d.people : d.roster) || d.roster || [];   // restricted mode on: roster only; off: everyone who's checked in too
 
     $('todayLabel').textContent = d.today.length + (d.today.length === 1 ? ' person' : ' people') + ' checked in';
     const tl = $('todayList'); tl.innerHTML = '';
