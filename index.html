@@ -197,6 +197,7 @@ input[type=date].input::-webkit-date-and-time-value{text-align:left;}
 @media (max-width:700px){ .mail-pair{flex-basis:100%;} }
 .input{flex:1;min-width:120px;max-width:100%;background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:8px 10px;color:var(--text);font-size:13px;font-family:'Inter',sans-serif;outline:none;color-scheme:dark;}
 .input::placeholder{color:var(--text-dim);}
+@media (max-width:700px){ .input.input{font-size:16px;} }   /* phones: every box uses the same larger text */
 .input:focus{border-color:var(--blue);}
 .input.date{flex:0 0 auto;min-width:150px;}
 .input.num{flex:0 0 110px;width:110px;min-width:0;}
