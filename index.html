@@ -129,7 +129,12 @@ h1{font-size:26px;margin:0 0 6px;font-weight:700;letter-spacing:-0.01em;}
 .exc-card h3{margin:0 0 4px;font-size:14px;}
 .exc-card .sub{color:var(--text-dim);font-size:12px;margin-bottom:12px;}
 .exc-card textarea.input{width:100%;min-height:72px;resize:vertical;font-family:'Inter',sans-serif;line-height:1.4;}
-#excWho{min-height:60px;resize:vertical;font-family:'Inter',sans-serif;line-height:1.4;}
+#excWho{min-height:60px;resize:vertical;font-family:'Inter',sans-serif;line-height:1.4;width:100%;display:block;}
+.ac-wrap{position:relative;flex:1 1 100%;min-width:0;}
+.ac-list{position:absolute;left:0;right:0;top:100%;margin-top:4px;background:var(--surface-2);border:1px solid var(--line);border-radius:8px;z-index:20;overflow:hidden;box-shadow:0 8px 20px rgba(0,0,0,.35);}
+.ac-item{display:flex;justify-content:space-between;align-items:center;gap:8px;width:100%;padding:9px 12px;background:none;border:0;color:var(--text);font:inherit;font-size:13.5px;text-align:left;cursor:pointer;}
+.ac-item .u{color:var(--text-dim);font-family:'JetBrains Mono',monospace;font-size:12px;}
+.ac-item.active,.ac-item:hover{background:var(--line);}
 .exc-card input[type=date].input{width:100%;display:block;}
 /* iOS: native date boxes center their text and ignore width unless reset */
 input[type=date].input{-webkit-appearance:none;appearance:none;min-width:0;max-width:100%;box-sizing:border-box;text-align:left;min-height:38px;}
@@ -359,7 +364,10 @@ input[type=date].input::-webkit-date-and-time-value{text-align:left;}
         <summary>Add an excused absence</summary>
         <div class="drop-body exc-add">
           <div class="row">
-            <textarea class="input grow" id="excWho" rows="2" placeholder="uniqname or email — one per line for several people" autocomplete="off" aria-label="Uniqnames or emails, one per line"></textarea>
+            <div class="ac-wrap">
+              <textarea class="input" id="excWho" rows="2" placeholder="uniqname or email — one per line for several people" autocomplete="off" aria-label="Uniqnames or emails, one per line" aria-autocomplete="list" aria-controls="excWhoAc"></textarea>
+              <div class="ac-list" id="excWhoAc" role="listbox" hidden></div>
+            </div>
           </div>
           <div class="row" style="margin-top:8px;align-items:flex-end">
             <div><label class="mini-label" for="excWhen">Date</label><input class="input date" id="excWhen" type="date"></div>
@@ -668,6 +676,7 @@ input[type=date].input::-webkit-date-and-time-value{text-align:left;}
   function renderAdmin(d){
     if (!$('when').value){ $('when').value = d.todayLabel || todayISO(); }
     $('when').max = d.todayLabel || todayISO();
+    acRoster = d.roster || [];
     const dl = $('rosterList'); dl.innerHTML = '';
     d.roster.forEach(r => { const o = document.createElement('option'); o.value = r.email; o.label = r.name || r.email; if (r.name) o.textContent = r.name; dl.appendChild(o); });
 
@@ -1037,6 +1046,55 @@ input[type=date].input::-webkit-date-and-time-value{text-align:left;}
     if (!past.length) box.appendChild(el('div', 'empty', 'None yet.'));
     past.forEach(x => box.appendChild(myExcItem(x)));
   }
+  // Roster suggestions for the multi-line name box: matches the line you're typing on.
+  let acRoster = [], acItems = [], acIdx = 0;
+  const acBox = $('excWho'), acList = $('excWhoAc');
+  function acLine(){
+    const v = acBox.value, c = acBox.selectionStart;
+    const start = v.lastIndexOf('\n', c - 1) + 1, nl = v.indexOf('\n', c), end = nl === -1 ? v.length : nl;
+    return { start: start, end: end, text: v.slice(start, end).trim().toLowerCase() };
+  }
+  function acHide(){ acList.hidden = true; acItems = []; }
+  function acShow(){
+    const line = acLine(), q = line.text;
+    if (!q){ acHide(); return; }
+    const taken = acBox.value.toLowerCase().split(/[\n,;]+/).map(x => x.trim()).filter(Boolean);
+    acItems = acRoster.filter(r => {
+      const u = r.email.split('@')[0];
+      if (taken.includes(u) && u !== q || taken.includes(r.email) && r.email !== q) return false;
+      return u.includes(q) || r.email.includes(q) || (r.name || '').toLowerCase().includes(q);
+    }).filter(r => r.email.split('@')[0] !== q).slice(0, 6);
+    if (!acItems.length){ acHide(); return; }
+    acIdx = 0; acList.innerHTML = '';
+    acItems.forEach((r, i) => {
+      const b = el('button', 'ac-item' + (i === 0 ? ' active' : '')); b.type = 'button'; b.setAttribute('role', 'option');
+      b.appendChild(el('span', '', r.name || r.email.split('@')[0])); b.appendChild(el('span', 'u', r.email.split('@')[0]));
+      b.addEventListener('mousedown', e => { e.preventDefault(); acPick(i); });
+      acList.appendChild(b);
+    });
+    acList.hidden = false;
+  }
+  function acPick(i){
+    const r = acItems[i]; if (!r) return;
+    const line = acLine(), v = acBox.value, u = r.email.split('@')[0];
+    const after = v.slice(line.end);
+    const ins = u + (after.startsWith('\n') ? '' : '\n');
+    acBox.value = v.slice(0, line.start) + ins + after;
+    const pos = line.start + ins.length + (after.startsWith('\n') ? 1 : 0);
+    acBox.setSelectionRange(pos, pos); acBox.focus(); acHide();
+  }
+  acBox.addEventListener('input', acShow);
+  acBox.addEventListener('click', acShow);
+  acBox.addEventListener('blur', () => setTimeout(acHide, 120));
+  acBox.addEventListener('keydown', e => {
+    if (acList.hidden || !acItems.length) return;
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp'){
+      e.preventDefault(); acIdx = (acIdx + (e.key === 'ArrowDown' ? 1 : acItems.length - 1)) % acItems.length;
+      [...acList.children].forEach((c, i) => c.classList.toggle('active', i === acIdx));
+    } else if (e.key === 'Enter' || e.key === 'Tab'){ e.preventDefault(); acPick(acIdx); }
+    else if (e.key === 'Escape'){ acHide(); }
+  });
+
   // Several people at once: one line per person.
   function bulkSummary(people){
     const done = people.filter(p => p.added.length), failed = people.filter(p => !p.added.length);
