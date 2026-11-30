@@ -147,7 +147,14 @@ input[type=date].input::-webkit-date-and-time-value{text-align:left;}
 .exc-card .row + .row, .exc-card textarea{margin-top:8px;}
 .exc-item{padding:10px 0;border-bottom:1px solid var(--line);font-size:13px;}
 .exc-item:last-child{border-bottom:none;}
-.exc-group-list{margin:6px 0 0 12px;padding-left:10px;border-left:2px solid var(--line);}
+.exc-group{border:1px solid var(--line);border-radius:8px;padding:0;margin:8px 0;background:#ffffff08;}
+.exc-group:last-child{border-bottom:1px solid var(--line);}
+.drop .exc-group > summary{display:block;list-style:none;cursor:pointer;background:none;border:0;border-radius:8px;margin:0;padding:10px 12px;font-family:inherit;font-size:13px;text-transform:none;letter-spacing:0;color:var(--text);}
+.drop .exc-group > summary::after{content:none;}
+.drop .exc-group > summary:hover{background:#ffffff0a;}
+.exc-group .chev{display:inline-flex;align-items:center;justify-content:center;width:24px;height:24px;border:1px solid var(--line);border-radius:6px;color:var(--text-dim);font-size:11px;transition:transform .15s;margin-left:2px;}
+.exc-group[open] .chev{transform:rotate(180deg);}
+.exc-group-list{margin:0 12px 6px 12px;padding-left:10px;border-left:2px solid var(--line);}
 .exc-group-list .exc-item{padding:8px 0;}
 .exc-item .top{display:flex;justify-content:space-between;align-items:center;gap:10px;}
 .exc-item .top .right{display:flex;align-items:center;gap:4px;flex-shrink:0;}
@@ -1223,31 +1230,31 @@ input[type=date].input::-webkit-date-and-time-value{text-align:left;}
     if (lastStatus && lastStatus.allowPastExcused !== (x.settings.allowPast !== false)){ lastStatus.allowPastExcused = x.settings.allowPast !== false; applyExcPast(); }
   }
   function recentGroup(g){
-    const item = el('div', 'exc-item');
+    // A dropdown: the summary is the whole group; open it to see (and change) each absence.
+    const item = el('details', 'exc-item exc-group');
+    const sum = el('summary');
     const people = [...new Set(g.map(r => r.name || r.email))];
     const dates = [...new Set(g.map(r => r.date))].sort();
     const who = people.length <= 2 ? people.join(' & ') : people.slice(0, 2).join(', ') + ' +' + (people.length - 2);
     const when = dates.length === 1 ? fmtDay(dates[0]) : fmtDay(dates[0]) + ' – ' + fmtDay(dates[dates.length - 1]);
     const statuses = [...new Set(g.map(r => r.status))];
-    let toggle;
     const top = topRow(who + ' · ' + when, statuses.length === 1 ? statuses[0] : 'Mixed', del => {
       if (!confirm('Delete all ' + g.length + ' excused absences in this group (' + people.length + (people.length === 1 ? ' person' : ' people') + ', ' + when + ')? Their excused marks (E) will be removed too.')) return;
-      setBusy(del, true); toggle.disabled = true;
+      setBusy(del, true);
       serverRun().withSuccessHandler(renderAdmin)
-        .withFailureHandler(e => { setBusy(del, false, '×'); toggle.disabled = false; showIn('excAdminMsg', 'bad', errText(e), 'Error'); })
+        .withFailureHandler(e => { setBusy(del, false, '×'); showIn('excAdminMsg', 'bad', errText(e), 'Error'); })
         .deleteExcusedBatch(g.map(r => r.id));
     }, 'Delete this group');
-    item.appendChild(top);
-    item.appendChild(el('div', 'why', g[0].reason));
+    if (top.x){ const go = top.x.onclick; top.x.onclick = null; top.x.addEventListener('click', e => { e.preventDefault(); e.stopPropagation(); go(); }); }
+    top.querySelector('.right').appendChild(el('span', 'chev', '▾'));
+    sum.appendChild(top);
+    sum.appendChild(el('div', 'why', g[0].reason));
     const r0 = g[0];
-    const line = el('div', 'why', g.length + ' absences · ' + (statuses.length === 1 ? statuses[0] : 'Mixed') + (r0.decidedBy ? ' by ' + r0.decidedBy : '') + (r0.note ? ' · "' + r0.note + '"' : '') + ' · ');
-    toggle = el('button', 'help-link swap-link', 'Show all'); toggle.type = 'button';
-    const list = el('div', 'exc-group-list'); list.hidden = true;
-    toggle.onclick = () => {
-      if (list.hidden && !list.childNodes.length) g.forEach(r => list.appendChild(recentItem(r)));
-      list.hidden = !list.hidden; toggle.textContent = list.hidden ? 'Show all' : 'Hide';
-    };
-    line.appendChild(toggle); item.appendChild(line); item.appendChild(list);
+    sum.appendChild(el('div', 'why', g.length + ' absences · ' + (statuses.length === 1 ? statuses[0] : 'Mixed') + (r0.decidedBy ? ' by ' + r0.decidedBy : '') + (r0.note ? ' · "' + r0.note + '"' : '')));
+    item.appendChild(sum);
+    const list = el('div', 'exc-group-list');
+    item.addEventListener('toggle', () => { if (item.open && !list.childNodes.length) g.forEach(r => list.appendChild(recentItem(r))); });
+    item.appendChild(list);
     return item;
   }
   function recentItem(r){
