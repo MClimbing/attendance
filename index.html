@@ -219,6 +219,8 @@ input[type=date].input::-webkit-date-and-time-value{text-align:left;}
 .date-field .input{width:100%;}
 .date-ph{display:none;position:absolute;left:13px;bottom:0;height:38px;align-items:center;color:var(--text-dim);pointer-events:none;font-size:14px;}
 @media (max-width:700px){ .date-ph{font-size:16px;} }
+/* Text boxes and date boxes in the same row: same height. */
+input.input:not([type=checkbox]):not([type=radio]){height:42px;box-sizing:border-box;}
 .ios .date-field.no-date .date-ph{display:flex;}
 .mini-label{display:block;font-family:'JetBrains Mono',monospace;font-size:10.5px;color:var(--text-dim);text-transform:uppercase;letter-spacing:.1em;margin:0 0 6px;}
 .link{color:var(--blue);font-size:12px;text-decoration:underline;}
@@ -693,6 +695,7 @@ input[type=date].input::-webkit-date-and-time-value{text-align:left;}
 
   function renderAdmin(d){
     $('when').max = d.todayLabel || todayISO();
+    setTimeout(markDates, 0);   // the admin panel just became visible: place the date hints
     acRoster = (d.openCheckin ? d.people : d.roster) || d.roster || [];   // restricted mode on: roster only; off: everyone who's checked in too
 
     $('todayLabel').textContent = d.today.length + (d.today.length === 1 ? ' person' : ' people') + ' checked in';
@@ -1064,10 +1067,16 @@ input[type=date].input::-webkit-date-and-time-value{text-align:left;}
     document.querySelectorAll('.date-field').forEach(f => {
       const i = f.querySelector('input'), ph = f.querySelector('.date-ph');
       f.classList.toggle('no-date', !i.value);
-      if (ph && i.offsetHeight){ ph.style.top = i.offsetTop + 'px'; ph.style.height = i.offsetHeight + 'px'; ph.style.bottom = 'auto'; }   // sit exactly over the box
+      if (ph && i.offsetHeight){   // sit exactly over the box, in the same font and spot as typed text
+        const cs = getComputedStyle(i);
+        ph.style.top = i.offsetTop + 'px'; ph.style.height = i.offsetHeight + 'px'; ph.style.bottom = 'auto';
+        ph.style.left = (i.offsetLeft + parseFloat(cs.paddingLeft) + parseFloat(cs.borderLeftWidth)) + 'px';
+        ph.style.fontSize = cs.fontSize; ph.style.fontFamily = cs.fontFamily;
+      }
     });
   }
-  document.querySelectorAll('details').forEach(d => d.addEventListener('toggle', markDates));   // boxes inside closed dropdowns have no size until opened
+  document.querySelectorAll('details').forEach(d => d.addEventListener('toggle', markDates));
+  window.addEventListener('resize', markDates); window.addEventListener('load', markDates);   // boxes inside closed dropdowns have no size until opened
   document.querySelectorAll('.date-field input').forEach(i => { i.addEventListener('input', markDates); i.addEventListener('change', markDates); });
   markDates();
 
