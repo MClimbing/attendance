@@ -147,6 +147,8 @@ input[type=date].input::-webkit-date-and-time-value{text-align:left;}
 .exc-card .row + .row, .exc-card textarea{margin-top:8px;}
 .exc-item{padding:10px 0;border-bottom:1px solid var(--line);font-size:13px;}
 .exc-item:last-child{border-bottom:none;}
+.exc-group-list{margin:6px 0 0 12px;padding-left:10px;border-left:2px solid var(--line);}
+.exc-group-list .exc-item{padding:8px 0;}
 .exc-item .top{display:flex;justify-content:space-between;align-items:center;gap:10px;}
 .exc-item .top .right{display:flex;align-items:center;gap:4px;flex-shrink:0;}
 .exc-item .top .x-btn{margin-right:-6px;}
@@ -1205,10 +1207,51 @@ input[type=date].input::-webkit-date-and-time-value{text-align:left;}
       a.appendChild(ok); a.appendChild(no); item.appendChild(a);
       return item;
     }, 'No pending requests.');
-    $('excRecentLabel').textContent = x.recent.length + (x.recent.length === 1 ? ' past decision' : ' past decisions');
+    // Absences added together (several people and/or a "through" range) show as one decision.
+    const groups = [];
+    x.recent.forEach(r => {
+      const last = groups[groups.length - 1];
+      if (last && r.group && last[0].group === r.group) last.push(r); else groups.push([r]);
+    });
+    $('excRecentLabel').textContent = groups.length + (groups.length === 1 ? ' past decision' : ' past decisions');
     const rec = $('excRecent'); rec.innerHTML = '';
     if (!x.recent.length) rec.appendChild(el('div', 'empty', 'None yet.'));
-    x.recent.forEach(r => {
+    groups.forEach(g => rec.appendChild(g.length === 1 ? recentItem(g[0]) : recentGroup(g)));
+    $('excMailPerson').checked = !!x.settings.emailPerson;
+    $('excMailAdmins').checked = !!x.settings.emailAdmins;
+    $('excAllowPast').checked = x.settings.allowPast !== false;
+    if (lastStatus && lastStatus.allowPastExcused !== (x.settings.allowPast !== false)){ lastStatus.allowPastExcused = x.settings.allowPast !== false; applyExcPast(); }
+  }
+  function recentGroup(g){
+    const item = el('div', 'exc-item');
+    const people = [...new Set(g.map(r => r.name || r.email))];
+    const dates = [...new Set(g.map(r => r.date))].sort();
+    const who = people.length <= 2 ? people.join(' & ') : people.slice(0, 2).join(', ') + ' +' + (people.length - 2);
+    const when = dates.length === 1 ? fmtDay(dates[0]) : fmtDay(dates[0]) + ' – ' + fmtDay(dates[dates.length - 1]);
+    const statuses = [...new Set(g.map(r => r.status))];
+    let toggle;
+    const top = topRow(who + ' · ' + when, statuses.length === 1 ? statuses[0] : 'Mixed', del => {
+      if (!confirm('Delete all ' + g.length + ' excused absences in this group (' + people.length + (people.length === 1 ? ' person' : ' people') + ', ' + when + ')? Their excused marks (E) will be removed too.')) return;
+      setBusy(del, true); toggle.disabled = true;
+      serverRun().withSuccessHandler(renderAdmin)
+        .withFailureHandler(e => { setBusy(del, false, '×'); toggle.disabled = false; showIn('excAdminMsg', 'bad', errText(e), 'Error'); })
+        .deleteExcusedBatch(g.map(r => r.id));
+    }, 'Delete this group');
+    item.appendChild(top);
+    item.appendChild(el('div', 'why', g[0].reason));
+    const r0 = g[0];
+    const line = el('div', 'why', g.length + ' absences · ' + (statuses.length === 1 ? statuses[0] : 'Mixed') + (r0.decidedBy ? ' by ' + r0.decidedBy : '') + (r0.note ? ' · "' + r0.note + '"' : '') + ' · ');
+    toggle = el('button', 'help-link swap-link', 'Show all'); toggle.type = 'button';
+    const list = el('div', 'exc-group-list'); list.hidden = true;
+    toggle.onclick = () => {
+      if (list.hidden && !list.childNodes.length) g.forEach(r => list.appendChild(recentItem(r)));
+      list.hidden = !list.hidden; toggle.textContent = list.hidden ? 'Show all' : 'Hide';
+    };
+    line.appendChild(toggle); item.appendChild(line); item.appendChild(list);
+    return item;
+  }
+  function recentItem(r){
+    {
       const item = el('div', 'exc-item');
       const who = (r.name || r.email) + "'s request for " + fmtDay(r.date);
       let flip;
@@ -1232,12 +1275,8 @@ input[type=date].input::-webkit-date-and-time-value{text-align:left;}
           .changeExcusedDecision(r.id, toApprove, note);
       };
       line.appendChild(flip); item.appendChild(line);
-      rec.appendChild(item);
-    });
-    $('excMailPerson').checked = !!x.settings.emailPerson;
-    $('excMailAdmins').checked = !!x.settings.emailAdmins;
-    $('excAllowPast').checked = x.settings.allowPast !== false;
-    if (lastStatus && lastStatus.allowPastExcused !== (x.settings.allowPast !== false)){ lastStatus.allowPastExcused = x.settings.allowPast !== false; applyExcPast(); }
+      return item;
+    }
   }
   [['excAllowPast', 'past'], ['excMailPerson', 'person'], ['excMailAdmins', 'admins']].forEach(([id, which]) => {
     $(id).onchange = () => {
