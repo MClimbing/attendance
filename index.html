@@ -131,6 +131,8 @@ h1{font-size:26px;margin:0 0 6px;font-weight:700;letter-spacing:-0.01em;}
 .exc-card textarea.input{width:100%;min-height:72px;resize:vertical;font-family:'Inter',sans-serif;line-height:1.4;}
 #excWho{min-height:60px;resize:vertical;font-family:'Inter',sans-serif;line-height:1.4;width:100%;display:block;}
 .ac-wrap{position:relative;flex:1 1 100%;min-width:0;}
+.row > .ac-wrap{flex:1 1 180px;}
+.exc-add .row > .ac-wrap{flex:1 1 100%;}
 .ac-list{position:absolute;left:0;right:0;top:100%;margin-top:4px;background:var(--surface-2);border:1px solid var(--line);border-radius:8px;z-index:20;overflow:hidden;box-shadow:0 8px 20px rgba(0,0,0,.35);}
 .ac-item{display:flex;justify-content:space-between;align-items:center;gap:8px;width:100%;padding:9px 12px;background:none;border:0;color:var(--text);font:inherit;font-size:13.5px;text-align:left;cursor:pointer;}
 .ac-item .u{color:var(--text-dim);font-family:'JetBrains Mono',monospace;font-size:12px;}
@@ -331,9 +333,8 @@ input[type=date].input::-webkit-date-and-time-value{text-align:left;}
     <div class="admin-card">
       <h3>Admin — check someone in</h3>
       <div class="sub">Phone died or they forgot? Check a teammate in by their uniqname or umich.edu email. No location needed, and it works for today or a past practice.</div>
-      <datalist id="rosterList"></datalist>
       <div class="row">
-        <input class="input grow" id="who" list="rosterList" placeholder="uniqname or teammate@umich.edu" autocomplete="off" aria-label="Email or uniqname">
+        <div class="ac-wrap"><input class="input" id="who" style="width:100%" placeholder="uniqname or teammate@umich.edu" autocomplete="off" aria-label="Email or uniqname"></div>
         <input class="input date" id="when" type="date" aria-label="Practice date">
         <button class="btn small" id="adminCheckBtn">Check In</button>
       </div>
@@ -365,8 +366,7 @@ input[type=date].input::-webkit-date-and-time-value{text-align:left;}
         <div class="drop-body exc-add">
           <div class="row">
             <div class="ac-wrap">
-              <textarea class="input" id="excWho" rows="2" placeholder="uniqname or email — one per line for several people" autocomplete="off" aria-label="Uniqnames or emails, one per line" aria-autocomplete="list" aria-controls="excWhoAc"></textarea>
-              <div class="ac-list" id="excWhoAc" role="listbox" hidden></div>
+              <textarea class="input" id="excWho" rows="2" placeholder="uniqname or email — one per line for several people" autocomplete="off" aria-label="Uniqnames or emails, one per line"></textarea>
             </div>
           </div>
           <div class="row" style="margin-top:8px;align-items:flex-end">
@@ -677,8 +677,6 @@ input[type=date].input::-webkit-date-and-time-value{text-align:left;}
     if (!$('when').value){ $('when').value = d.todayLabel || todayISO(); }
     $('when').max = d.todayLabel || todayISO();
     acRoster = d.roster || [];
-    const dl = $('rosterList'); dl.innerHTML = '';
-    d.roster.forEach(r => { const o = document.createElement('option'); o.value = r.email; o.label = r.name || r.email; if (r.name) o.textContent = r.name; dl.appendChild(o); });
 
     $('todayLabel').textContent = d.today.length + (d.today.length === 1 ? ' person' : ' people') + ' checked in';
     const tl = $('todayList'); tl.innerHTML = '';
@@ -1046,54 +1044,60 @@ input[type=date].input::-webkit-date-and-time-value{text-align:left;}
     if (!past.length) box.appendChild(el('div', 'empty', 'None yet.'));
     past.forEach(x => box.appendChild(myExcItem(x)));
   }
-  // Roster suggestions for the multi-line name box: matches the line you're typing on.
-  let acRoster = [], acItems = [], acIdx = 0;
-  const acBox = $('excWho'), acList = $('excWhoAc');
-  function acLine(){
-    const v = acBox.value, c = acBox.selectionStart;
-    const start = v.lastIndexOf('\n', c - 1) + 1, nl = v.indexOf('\n', c), end = nl === -1 ? v.length : nl;
-    return { start: start, end: end, text: v.slice(start, end).trim().toLowerCase() };
+  // Roster suggestions under a name box. multi: a textarea with one person per line (suggests for the line you're on).
+  let acRoster = [];
+  function rosterSuggest(box, multi){
+    const list = el('div', 'ac-list'); list.setAttribute('role', 'listbox'); list.hidden = true;
+    box.parentNode.appendChild(list); box.setAttribute('aria-autocomplete', 'list');
+    let items = [], idx = 0;
+    const uniq = r => r.email.split('@')[0];
+    const part = () => {
+      const v = box.value;
+      if (!multi) return { start: 0, end: v.length, text: v.trim().toLowerCase() };
+      const c = box.selectionStart, start = v.lastIndexOf('\n', c - 1) + 1, nl = v.indexOf('\n', c);
+      const end = nl === -1 ? v.length : nl;
+      return { start: start, end: end, text: v.slice(start, end).trim().toLowerCase() };
+    };
+    const hide = () => { list.hidden = true; items = []; };
+    const show = () => {
+      const q = part().text;
+      if (!q){ hide(); return; }
+      const taken = multi ? box.value.toLowerCase().split(/[\n,;]+/).map(x => x.trim()) : [];
+      items = acRoster.filter(r => !taken.includes(uniq(r)) && !taken.includes(r.email) && uniq(r) !== q && r.email !== q &&
+        (uniq(r).includes(q) || r.email.includes(q) || (r.name || '').toLowerCase().includes(q))).slice(0, 6);
+      if (!items.length){ hide(); return; }
+      idx = 0; list.innerHTML = '';
+      items.forEach((r, i) => {
+        const b = el('button', 'ac-item' + (i === 0 ? ' active' : '')); b.type = 'button'; b.setAttribute('role', 'option');
+        b.appendChild(el('span', '', r.name || uniq(r))); b.appendChild(el('span', 'u', uniq(r)));
+        b.addEventListener('mousedown', e => { e.preventDefault(); pick(i); });
+        list.appendChild(b);
+      });
+      list.hidden = false;
+    };
+    const pick = i => {
+      const r = items[i]; if (!r) return;
+      if (!multi){ box.value = uniq(r); hide(); box.dispatchEvent(new Event('change')); return; }
+      const p = part(), v = box.value, after = v.slice(p.end);
+      const ins = uniq(r) + (after.startsWith('\n') ? '' : '\n');
+      box.value = v.slice(0, p.start) + ins + after;
+      const pos = p.start + ins.length + (after.startsWith('\n') ? 1 : 0);
+      box.setSelectionRange(pos, pos); box.focus(); hide();
+    };
+    box.addEventListener('input', show);
+    box.addEventListener('focus', show);
+    box.addEventListener('blur', () => setTimeout(hide, 120));
+    box.addEventListener('keydown', e => {
+      if (list.hidden || !items.length) return;
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp'){
+        e.preventDefault(); idx = (idx + (e.key === 'ArrowDown' ? 1 : items.length - 1)) % items.length;
+        [...list.children].forEach((c, i) => c.classList.toggle('active', i === idx));
+      } else if (e.key === 'Enter' || e.key === 'Tab'){ e.preventDefault(); e.stopImmediatePropagation(); pick(idx); }
+      else if (e.key === 'Escape'){ hide(); }
+    }, true);   // capture: picking a name with Enter shouldn't also submit the form
   }
-  function acHide(){ acList.hidden = true; acItems = []; }
-  function acShow(){
-    const line = acLine(), q = line.text;
-    if (!q){ acHide(); return; }
-    const taken = acBox.value.toLowerCase().split(/[\n,;]+/).map(x => x.trim()).filter(Boolean);
-    acItems = acRoster.filter(r => {
-      const u = r.email.split('@')[0];
-      if (taken.includes(u) && u !== q || taken.includes(r.email) && r.email !== q) return false;
-      return u.includes(q) || r.email.includes(q) || (r.name || '').toLowerCase().includes(q);
-    }).filter(r => r.email.split('@')[0] !== q).slice(0, 6);
-    if (!acItems.length){ acHide(); return; }
-    acIdx = 0; acList.innerHTML = '';
-    acItems.forEach((r, i) => {
-      const b = el('button', 'ac-item' + (i === 0 ? ' active' : '')); b.type = 'button'; b.setAttribute('role', 'option');
-      b.appendChild(el('span', '', r.name || r.email.split('@')[0])); b.appendChild(el('span', 'u', r.email.split('@')[0]));
-      b.addEventListener('mousedown', e => { e.preventDefault(); acPick(i); });
-      acList.appendChild(b);
-    });
-    acList.hidden = false;
-  }
-  function acPick(i){
-    const r = acItems[i]; if (!r) return;
-    const line = acLine(), v = acBox.value, u = r.email.split('@')[0];
-    const after = v.slice(line.end);
-    const ins = u + (after.startsWith('\n') ? '' : '\n');
-    acBox.value = v.slice(0, line.start) + ins + after;
-    const pos = line.start + ins.length + (after.startsWith('\n') ? 1 : 0);
-    acBox.setSelectionRange(pos, pos); acBox.focus(); acHide();
-  }
-  acBox.addEventListener('input', acShow);
-  acBox.addEventListener('click', acShow);
-  acBox.addEventListener('blur', () => setTimeout(acHide, 120));
-  acBox.addEventListener('keydown', e => {
-    if (acList.hidden || !acItems.length) return;
-    if (e.key === 'ArrowDown' || e.key === 'ArrowUp'){
-      e.preventDefault(); acIdx = (acIdx + (e.key === 'ArrowDown' ? 1 : acItems.length - 1)) % acItems.length;
-      [...acList.children].forEach((c, i) => c.classList.toggle('active', i === acIdx));
-    } else if (e.key === 'Enter' || e.key === 'Tab'){ e.preventDefault(); acPick(acIdx); }
-    else if (e.key === 'Escape'){ acHide(); }
-  });
+  rosterSuggest($('excWho'), true);
+  rosterSuggest($('who'), false);
 
   // Several people at once: one line per person.
   function bulkSummary(people){
