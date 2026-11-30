@@ -129,6 +129,7 @@ h1{font-size:26px;margin:0 0 6px;font-weight:700;letter-spacing:-0.01em;}
 .exc-card h3{margin:0 0 4px;font-size:14px;}
 .exc-card .sub{color:var(--text-dim);font-size:12px;margin-bottom:12px;}
 .exc-card textarea.input{width:100%;min-height:72px;resize:vertical;font-family:'Inter',sans-serif;line-height:1.4;}
+#excWho{min-height:60px;resize:vertical;font-family:'Inter',sans-serif;line-height:1.4;}
 .exc-card input[type=date].input{width:100%;display:block;}
 /* iOS: native date boxes center their text and ignore width unless reset */
 input[type=date].input{-webkit-appearance:none;appearance:none;min-width:0;max-width:100%;box-sizing:border-box;text-align:left;min-height:38px;}
@@ -358,7 +359,7 @@ input[type=date].input::-webkit-date-and-time-value{text-align:left;}
         <summary>Add an excused absence</summary>
         <div class="drop-body exc-add">
           <div class="row">
-            <input class="input grow" id="excWho" list="rosterList" placeholder="uniqname or teammate@umich.edu" autocomplete="off" aria-label="Email or uniqname">
+            <textarea class="input grow" id="excWho" rows="2" placeholder="uniqname or email — one per line for several people" autocomplete="off" aria-label="Uniqnames or emails, one per line"></textarea>
           </div>
           <div class="row" style="margin-top:8px;align-items:flex-end">
             <div><label class="mini-label" for="excWhen">Date</label><input class="input date" id="excWhen" type="date"></div>
@@ -1036,6 +1037,16 @@ input[type=date].input::-webkit-date-and-time-value{text-align:left;}
     if (!past.length) box.appendChild(el('div', 'empty', 'None yet.'));
     past.forEach(x => box.appendChild(myExcItem(x)));
   }
+  // Several people at once: one line per person.
+  function bulkSummary(people){
+    const done = people.filter(p => p.added.length), failed = people.filter(p => !p.added.length);
+    const n = arr => arr.length + (arr.length === 1 ? ' practice' : ' practices');
+    let msg = done.length ? 'Excused ' + done.length + (done.length === 1 ? ' person' : ' people') + ': ' + done.map(p => p.who + (p.added.length > 1 ? ' (' + n(p.added) + ')' : '')).join(', ') + '.' : 'Nobody was added.';
+    const skips = done.filter(p => p.skipped.length).map(p => p.who + ' skipped ' + p.skipped.map(x => fmtDay(x.date) + ' (' + x.why + ')').join(', '));
+    if (skips.length) msg += ' ' + skips.join('; ') + '.';
+    if (failed.length) msg += ' Not added: ' + failed.map(p => p.who + ' (' + (p.error || 'nothing to add') + ')').join('; ');
+    return msg;
+  }
   $('excAddBtn').onclick = () => {
     const btn = $('excAddBtn'), who = $('excWho').value.trim(), date = $('excWhen').value, end = $('excWhenEnd').value, why = $('excWhy').value.trim();
     if (!who){ showIn('excAddMsg', 'bad', 'Enter a uniqname or email.', "Couldn't add"); return; }
@@ -1045,6 +1056,7 @@ input[type=date].input::-webkit-date-and-time-value{text-align:left;}
     serverRun()
       .withSuccessHandler(d => { setBusy(btn, false, 'Add Excused'); $('excWho').value = ''; $('excWhy').value = ''; $('excWhenEnd').value = ''; renderAdmin(d);
         const b = d.bulk || { added: [date], skipped: [] };
+        if (b.people){ showIn('excAddMsg', 'ok', bulkSummary(b.people), 'Added'); return; }
         let msg = b.added.length === 1 ? who + ' is excused for ' + fmtDay(b.added[0]) + '.'
           : who + ' is excused for ' + b.added.length + ' practices (' + fmtDay(b.added[0]) + ' – ' + fmtDay(b.added[b.added.length - 1]) + ').';
         if (b.skipped.length) msg += ' Skipped ' + b.skipped.map(x => fmtDay(x.date) + ' (' + x.why + ')').join(', ') + '.';
