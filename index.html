@@ -211,6 +211,10 @@ input[type=date].input::-webkit-date-and-time-value{text-align:left;}
 .drop summary::after{content:'▾';flex-shrink:0;transition:transform .15s;}
 .drop[open] summary::after{transform:rotate(180deg);}
 .drop + .row{margin-top:12px;}
+.date-field{position:relative;flex:1 1 140px;min-width:0;}
+.date-field .input{width:100%;}
+.date-ph{display:none;position:absolute;left:13px;bottom:0;height:38px;align-items:center;color:var(--text-dim);pointer-events:none;font-size:14px;}
+.ios .date-field.no-date .date-ph{display:flex;}
 .mini-label{display:block;font-family:'JetBrains Mono',monospace;font-size:10.5px;color:var(--text-dim);text-transform:uppercase;letter-spacing:.1em;margin:0 0 6px;}
 .link{color:var(--blue);font-size:12px;text-decoration:underline;}
 /* practice day picker = carpool .week-grid / .week-cell */
@@ -379,8 +383,8 @@ input[type=date].input::-webkit-date-and-time-value{text-align:left;}
             </div>
           </div>
           <div class="row" style="margin-top:8px;align-items:flex-end">
-            <div><label class="mini-label" for="excWhen">Date</label><input class="input date" id="excWhen" type="date"></div>
-            <div><label class="mini-label" for="excWhenEnd">Through (optional)</label><input class="input date" id="excWhenEnd" type="date"></div>
+            <div class="date-field"><label class="mini-label" for="excWhen">Date</label><input class="input date" id="excWhen" type="date"><span class="date-ph">Pick a date</span></div>
+            <div class="date-field"><label class="mini-label" for="excWhenEnd">Through (optional)</label><input class="input date" id="excWhenEnd" type="date"><span class="date-ph">Optional</span></div>
           </div>
           <div class="sub" style="margin:6px 0 0">Add a "through" date to excuse every scheduled practice in that range, e.g. for an injury.</div>
           <div class="row" style="margin-top:8px">
@@ -466,7 +470,7 @@ input[type=date].input::-webkit-date-and-time-value{text-align:left;}
       <h3>Admin — optional practices</h3>
       <div class="sub">Optional practices don't count toward anyone's attendance. Check-ins still work, so you can see who came.</div>
       <div class="row">
-        <input class="input date" id="optDate" type="date" aria-label="Practice date">
+        <div class="date-field"><input class="input date" id="optDate" type="date" aria-label="Practice date"><span class="date-ph">Pick a date</span></div>
         <button class="btn small" id="optAddBtn">Mark Optional</button>
       </div>
       <div class="opt-list" id="optList"></div>
@@ -685,6 +689,7 @@ input[type=date].input::-webkit-date-and-time-value{text-align:left;}
   function renderAdmin(d){
     if (!$('when').value){ $('when').value = d.todayLabel || todayISO(); }
     $('when').max = d.todayLabel || todayISO();
+    if (!$('excWhen').value){ $('excWhen').value = d.todayLabel || todayISO(); markDates(); }
     acRoster = (d.openCheckin ? d.people : d.roster) || d.roster || [];   // restricted mode on: roster only; off: everyone who's checked in too
 
     $('todayLabel').textContent = d.today.length + (d.today.length === 1 ? ' person' : ' people') + ' checked in';
@@ -769,7 +774,7 @@ input[type=date].input::-webkit-date-and-time-value{text-align:left;}
     const date = $('optDate').value, btn = $('optAddBtn');
     if (!date){ showIn('optMsg', 'bad', 'Pick a date.', "Couldn't save"); return; }
     setBusy(btn, true);
-    run('setOptionalDay', [date, true], d => { setBusy(btn, false, 'Mark Optional'); $('optDate').value = ''; renderAdmin(d);
+    run('setOptionalDay', [date, true], d => { setBusy(btn, false, 'Mark Optional'); $('optDate').value = ''; markDates(); renderAdmin(d);
       showIn('optMsg', 'ok', fmtDay(date) + " is optional. It won't count toward anyone's attendance.", 'Saved'); },
       e => { setBusy(btn, false, 'Mark Optional'); showIn('optMsg', 'bad', errText(e), "Couldn't save"); });
   };
@@ -1053,6 +1058,12 @@ input[type=date].input::-webkit-date-and-time-value{text-align:left;}
     if (!past.length) box.appendChild(el('div', 'empty', 'None yet.'));
     past.forEach(x => box.appendChild(myExcItem(x)));
   }
+  // iPhone Safari shows an empty date box as a blank sliver with no hint; give those boxes full width and a placeholder.
+  if (/iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)) document.documentElement.classList.add('ios');
+  function markDates(){ document.querySelectorAll('.date-field').forEach(f => { const i = f.querySelector('input'); f.classList.toggle('no-date', !i.value); }); }
+  document.querySelectorAll('.date-field input').forEach(i => { i.addEventListener('input', markDates); i.addEventListener('change', markDates); });
+  markDates();
+
   // Roster suggestions under a name box. multi: a textarea with one person per line (suggests for the line you're on).
   let acRoster = [];
   function rosterSuggest(box, multi){
@@ -1125,7 +1136,7 @@ input[type=date].input::-webkit-date-and-time-value{text-align:left;}
     if (end && end < date){ showIn('excAddMsg', 'bad', 'The "through" date is before the start date.', "Couldn't add"); return; }
     setBusy(btn, true); showIn('excAddMsg', '', '');
     serverRun()
-      .withSuccessHandler(d => { setBusy(btn, false, 'Add Excused'); $('excWho').value = ''; $('excWhy').value = ''; $('excWhenEnd').value = ''; renderAdmin(d);
+      .withSuccessHandler(d => { setBusy(btn, false, 'Add Excused'); $('excWho').value = ''; $('excWhy').value = ''; $('excWhenEnd').value = ''; markDates(); renderAdmin(d);
         const b = d.bulk || { added: [date], skipped: [] };
         if (b.people){ showIn('excAddMsg', 'ok', bulkSummary(b.people), 'Added'); return; }
         let msg = b.added.length === 1 ? who + ' is excused for ' + fmtDay(b.added[0]) + '.'
