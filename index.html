@@ -1411,7 +1411,7 @@ input.input:not([type=checkbox]):not([type=radio]){height:42px;box-sizing:border
       const st = el('span', 'm-stat');
       st.appendChild(el('span', tier ? 't-' + tier : '', pct < 0 ? '—' : Math.round(pct * 100) + '%'));   // columns line up row to row
       st.appendChild(el('span', 'of', p.attended + '/' + p.total));
-      st.appendChild(el('span', 'of', p.excused ? p.excused + ' E' : ''));
+      st.appendChild(el('span', 'of', (p.excused || 0) + ' E'));
       sum.appendChild(nm); sum.appendChild(st); row.appendChild(sum);
       const body = el('div', 'att-body'); row.appendChild(body);
       row.addEventListener('toggle', () => { if (row.open && !body.childNodes.length) renderAttInto(body, p); });
