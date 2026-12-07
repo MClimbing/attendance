@@ -122,8 +122,8 @@ h1{font-size:26px;margin:0 0 6px;font-weight:700;letter-spacing:-0.01em;}
 .drop .mem-row[open] > summary::after{transform:rotate(180deg);}
 .mem-row .m-name{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
 .mem-row .m-name .u{color:var(--text-dim);font-family:'JetBrains Mono',monospace;font-size:11.5px;margin-left:6px;}
-.mem-row .m-stat{flex-shrink:0;margin-left:auto;font-family:'JetBrains Mono',monospace;font-size:12px;text-align:right;}
-.mem-row .m-stat .of{color:var(--text-dim);margin-left:6px;}
+.mem-row .m-stat{flex-shrink:0;margin-left:auto;display:grid;grid-template-columns:4ch 5ch 4.5ch;column-gap:10px;font-family:'JetBrains Mono',monospace;font-size:12px;text-align:right;}
+.mem-row .m-stat .of{color:var(--text-dim);}
 .mem-row .att-body{padding:2px 0 12px;}
 .att-tier{font-family:'JetBrains Mono',monospace;font-size:10.5px;text-transform:uppercase;letter-spacing:.08em;margin-bottom:12px;}
 .t-green{color:var(--green);} .bg-green{background:var(--green);}
@@ -387,26 +387,6 @@ input.input:not([type=checkbox]):not([type=radio]){height:42px;box-sizing:border
     </div>
 
     <div class="admin-card">
-      <h3>Admin — member attendance</h3>
-      <div class="sub">Everyone's attendance, the same view they see under "Check my attendance." Tap a name for their practice-by-practice list.</div>
-      <details class="drop" id="memBox">
-        <summary id="memLabel">Member attendance</summary>
-        <div class="drop-body">
-          <div class="mem-tools">
-            <input class="input" id="memFilter" placeholder="Search name or uniqname" autocomplete="off" aria-label="Search members">
-            <select class="input" id="memSort" aria-label="Sort">
-              <option value="name">Name</option>
-              <option value="low">Lowest %</option>
-              <option value="high">Highest %</option>
-              <option value="exc">Most excused</option>
-            </select>
-          </div>
-          <div id="memList"></div>
-        </div>
-      </details>
-    </div>
-
-    <div class="admin-card">
       <h3>Admin — excused absences</h3>
       <div class="sub">Requests from the "Request an excused absence" link. Approving marks them present ("E") for that practice; it counts toward their attendance.</div>
       <hr class="exc-rule">
@@ -442,6 +422,26 @@ input.input:not([type=checkbox]):not([type=radio]){height:42px;box-sizing:border
       <label class="toggle-row"><input type="checkbox" id="excMailPerson"> Email the person when their request is approved or denied</label>
       <label class="toggle-row"><input type="checkbox" id="excMailAdmins"> Email admins when a new request comes in</label>
       <div id="excAdminMsg"></div>
+    </div>
+
+    <div class="admin-card">
+      <h3>Admin — member attendance</h3>
+      <div class="sub">Everyone's attendance, the same view they see under "Check my attendance." Tap a name for their practice-by-practice list.</div>
+      <details class="drop" id="memBox">
+        <summary id="memLabel">Member attendance</summary>
+        <div class="drop-body">
+          <div class="mem-tools">
+            <input class="input" id="memFilter" placeholder="Search name or uniqname" autocomplete="off" aria-label="Search members">
+            <select class="input" id="memSort" aria-label="Sort">
+              <option value="name">Name</option>
+              <option value="low">Lowest %</option>
+              <option value="high">Highest %</option>
+              <option value="exc">Most excused</option>
+            </select>
+          </div>
+          <div id="memList"></div>
+        </div>
+      </details>
     </div>
 
     <div class="admin-card">
@@ -1409,8 +1409,9 @@ input.input:not([type=checkbox]):not([type=radio]){height:42px;box-sizing:border
       const nm = el('span', 'm-name', p.name || p.email.split('@')[0]); nm.appendChild(el('span', 'u', p.email.split('@')[0]));
       const pct = memPct(p), tier = pct < 0 ? '' : pct >= 2/3 ? 'green' : pct >= 1/2 ? 'yellow' : 'red';
       const st = el('span', 'm-stat');
-      st.appendChild(el('span', tier ? 't-' + tier : '', pct < 0 ? '—' : Math.round(pct * 100) + '%'));
-      st.appendChild(el('span', 'of', p.attended + '/' + p.total + (p.excused ? ' · ' + p.excused + ' E' : '')));
+      st.appendChild(el('span', tier ? 't-' + tier : '', pct < 0 ? '—' : Math.round(pct * 100) + '%'));   // columns line up row to row
+      st.appendChild(el('span', 'of', p.attended + '/' + p.total));
+      st.appendChild(el('span', 'of', p.excused ? p.excused + ' E' : ''));
       sum.appendChild(nm); sum.appendChild(st); row.appendChild(sum);
       const body = el('div', 'att-body'); row.appendChild(body);
       row.addEventListener('toggle', () => { if (row.open && !body.childNodes.length) renderAttInto(body, p); });
