@@ -111,6 +111,20 @@ h1{font-size:26px;margin:0 0 6px;font-weight:700;letter-spacing:-0.01em;}
 .att-bar{display:flex;gap:3px;}
 .att-bar > span{display:block;height:100%;flex:0 1 auto;border-radius:3px;}
 .att-bar > .bg-rest{background:var(--surface-2);box-shadow:inset 0 0 0 1px var(--line);}
+.mem-tools{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px;}
+.mem-tools .input{flex:1 1 150px;}
+.mem-tools select.input{flex:0 0 auto;min-width:0;width:auto;}
+.mem-row{border-bottom:1px solid var(--line);}
+.mem-row:last-child{border-bottom:none;}
+.drop .mem-row > summary{display:flex;justify-content:space-between;align-items:center;gap:10px;list-style:none;cursor:pointer;background:none;border:0;border-radius:0;margin:0;padding:10px 0;font-family:inherit;font-size:13.5px;text-transform:none;letter-spacing:0;color:var(--text);}
+.drop .mem-row > summary::after{content:'▾';color:var(--text-dim);font-size:11px;margin-left:2px;transition:transform .15s;}
+.drop .mem-row:not([open]) > summary::after{transform:none;}
+.drop .mem-row[open] > summary::after{transform:rotate(180deg);}
+.mem-row .m-name{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.mem-row .m-name .u{color:var(--text-dim);font-family:'JetBrains Mono',monospace;font-size:11.5px;margin-left:6px;}
+.mem-row .m-stat{flex-shrink:0;margin-left:auto;font-family:'JetBrains Mono',monospace;font-size:12px;text-align:right;}
+.mem-row .m-stat .of{color:var(--text-dim);margin-left:6px;}
+.mem-row .att-body{padding:2px 0 12px;}
 .att-tier{font-family:'JetBrains Mono',monospace;font-size:10.5px;text-transform:uppercase;letter-spacing:.08em;margin-bottom:12px;}
 .t-green{color:var(--green);} .bg-green{background:var(--green);}
 .t-yellow{color:var(--maize);} .bg-yellow{background:var(--maize);}
@@ -369,6 +383,26 @@ input.input:not([type=checkbox]):not([type=radio]){height:42px;box-sizing:border
       <details class="drop" id="todayBox">
         <summary id="todayLabel">Loading</summary>
         <div class="drop-body" id="todayList"></div>
+      </details>
+    </div>
+
+    <div class="admin-card">
+      <h3>Admin — member attendance</h3>
+      <div class="sub">Everyone's attendance, the same view they see under "Check my attendance." Tap a name for their practice-by-practice list.</div>
+      <details class="drop" id="memBox">
+        <summary id="memLabel">Member attendance</summary>
+        <div class="drop-body">
+          <div class="mem-tools">
+            <input class="input" id="memFilter" placeholder="Search name or uniqname" autocomplete="off" aria-label="Search members">
+            <select class="input" id="memSort" aria-label="Sort">
+              <option value="name">Name</option>
+              <option value="low">Lowest %</option>
+              <option value="high">Highest %</option>
+              <option value="exc">Most excused</option>
+            </select>
+          </div>
+          <div id="memList"></div>
+        </div>
       </details>
     </div>
 
@@ -1332,8 +1366,9 @@ input.input:not([type=checkbox]):not([type=radio]){height:42px;box-sizing:border
 
   // Check my attendance (only the signed-in person's own record)
   function fmtDayLong(iso){ const [y,m,dd] = iso.split('-').map(Number); return new Date(y, m-1, dd).toLocaleDateString('en-US', {weekday:'short', month:'short', day:'numeric'}); }
-  function renderMyAttendance(r){
-    const body = $('myAttBody'); body.innerHTML = '';
+  function renderMyAttendance(r){ renderAttInto($('myAttBody'), r); }
+  function renderAttInto(body, r){
+    body.innerHTML = '';
     const mk = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
     if (!r.practices.length){ body.appendChild(mk('div', 'empty', 'No practices recorded yet.')); return; }
     const pct = r.total ? r.attended / r.total : 0;
@@ -1355,6 +1390,43 @@ input.input:not([type=checkbox]):not([type=radio]){height:42px;box-sizing:border
       body.appendChild(row);
     });
   }
+  // Admins: everyone's attendance, loaded when the dropdown is opened.
+  let memData = null;
+  function memPct(p){ return p.total ? p.attended / p.total : -1; }
+  function renderMembers(){
+    const box = $('memList'); box.innerHTML = '';
+    if (!memData) return;
+    const q = $('memFilter').value.trim().toLowerCase(), sort = $('memSort').value;
+    let list = memData.filter(p => !q || (p.name || '').toLowerCase().includes(q) || p.email.includes(q));
+    const byName = (a, b) => (a.name || a.email).localeCompare(b.name || b.email);
+    list.sort(sort === 'low' ? (a, b) => memPct(a) - memPct(b) || byName(a, b)
+      : sort === 'high' ? (a, b) => memPct(b) - memPct(a) || byName(a, b)
+      : sort === 'exc' ? (a, b) => ((b.excused || 0) / (b.total || 1)) - ((a.excused || 0) / (a.total || 1)) || byName(a, b)
+      : byName);
+    if (!list.length){ box.appendChild(el('div', 'empty', q ? 'No one matches.' : 'No one yet.')); return; }
+    list.forEach(p => {
+      const row = el('details', 'mem-row'), sum = el('summary');
+      const nm = el('span', 'm-name', p.name || p.email.split('@')[0]); nm.appendChild(el('span', 'u', p.email.split('@')[0]));
+      const pct = memPct(p), tier = pct < 0 ? '' : pct >= 2/3 ? 'green' : pct >= 1/2 ? 'yellow' : 'red';
+      const st = el('span', 'm-stat');
+      st.appendChild(el('span', tier ? 't-' + tier : '', pct < 0 ? '—' : Math.round(pct * 100) + '%'));
+      st.appendChild(el('span', 'of', p.attended + '/' + p.total + (p.excused ? ' · ' + p.excused + ' E' : '')));
+      sum.appendChild(nm); sum.appendChild(st); row.appendChild(sum);
+      const body = el('div', 'att-body'); row.appendChild(body);
+      row.addEventListener('toggle', () => { if (row.open && !body.childNodes.length) renderAttInto(body, p); });
+      box.appendChild(row);
+    });
+  }
+  function loadMembers(){
+    $('memList').innerHTML = '<div class="loading">loading<span class="loading-dots"><span></span><span></span><span></span></span></div>';
+    serverRun().withSuccessHandler(d => { memData = d.people; $('memLabel').textContent = d.people.length + (d.people.length === 1 ? ' member' : ' members'); renderMembers(); })
+      .withFailureHandler(e => { $('memList').innerHTML = ''; $('memList').appendChild(el('div', 'empty', errText(e))); })
+      .getMemberAttendance();
+  }
+  $('memBox').addEventListener('toggle', () => { if ($('memBox').open) loadMembers(); });   // fresh each time it's opened
+  $('memFilter').addEventListener('input', renderMembers);
+  $('memSort').addEventListener('change', renderMembers);
+
   $('myAtt').addEventListener('toggle', () => {
     if (!$('myAtt').open) return;
     if (lastStatus && lastStatus.myAttendance){ renderMyAttendance(lastStatus.myAttendance); return; }   // already here, no trip needed
