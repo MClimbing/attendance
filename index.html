@@ -688,10 +688,6 @@ input.input:not([type=checkbox]):not([type=radio]){height:42px;box-sizing:border
     } else {
       setState('', "Check-In Isn't Open", s.message, false);
     }
-    // No practice today: nothing to check in to, so no button.
-    const noBtn = s.noPractice && !s.checkedInAt;
-    $('btn').style.display = noBtn ? 'none' : '';
-    if ($('locNote')) $('locNote').style.display = noBtn ? 'none' : '';
     if (cached) setBusy($('btn'), true);            // saved copy: wait for the live status before allowing a check-in
     if (s.myAttendance && $('myAtt').open) renderMyAttendance(s.myAttendance);
     if (s.myExcused && $('excBox').open) renderMyExcused(s.myExcused);
