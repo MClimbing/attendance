@@ -339,7 +339,7 @@ input.input:not([type=checkbox]):not([type=radio]){height:42px;box-sizing:border
     </div>
   </div>
 
-  <div class="note">Your location is read once when you tap "Check In" and saved only with your check-in. Allow location access when your browser asks.<br><button type="button" class="help-link" id="helpLink">Location not working?</button></div>
+  <div class="note" id="locNote">Your location is read once when you tap "Check In" and saved only with your check-in. Allow location access when your browser asks.<br><button type="button" class="help-link" id="helpLink">Location not working?</button></div>
 
   <details class="my-att" id="myAtt" style="display:none">
     <summary>Check my attendance</summary>
@@ -683,9 +683,15 @@ input.input:not([type=checkbox]):not([type=radio]){height:42px;box-sizing:border
       else setState('done', "You're Checked In", 'Today at ' + s.checkedInAt + '. See you on the wall.', false, 'Checked In ✓');
     } else if (s.open){
       setState('open', 'Check-In Is Open', s.message, true);
+    } else if (s.settingsError && !s.isAdmin){
+      setState('', "Check-In Isn't Open", "Check-in isn't set up right now. Let an officer know.", false);
     } else {
       setState('', "Check-In Isn't Open", s.message, false);
     }
+    // No practice today: nothing to check in to, so no button.
+    const noBtn = s.noPractice && !s.checkedInAt;
+    $('btn').style.display = noBtn ? 'none' : '';
+    if ($('locNote')) $('locNote').style.display = noBtn ? 'none' : '';
     if (cached) setBusy($('btn'), true);            // saved copy: wait for the live status before allowing a check-in
     if (s.myAttendance && $('myAtt').open) renderMyAttendance(s.myAttendance);
     if (s.myExcused && $('excBox').open) renderMyExcused(s.myExcused);
@@ -697,7 +703,7 @@ input.input:not([type=checkbox]):not([type=radio]){height:42px;box-sizing:border
       .withSuccessHandler(render)
       .withFailureHandler(e => { $('loading').style.display = 'none'; $('body').style.display = 'block';
         $('dateLine').textContent = new Date().toLocaleDateString('en-US', {weekday:'long', month:'long', day:'numeric'});
-        setState('', 'Check-In Is Unavailable', 'An officer needs to fix the Settings tab.', false); show('bad', errText(e), 'Settings problem'); })
+        setState('', 'Check-In Is Unavailable', "Couldn't load check-in. Try reloading the page.", false); show('bad', errText(e), "Couldn't load"); })
       .getStatus();
   }
 
